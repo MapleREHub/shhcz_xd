@@ -1,0 +1,35 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # 基于 conventional commits 自动维护 Release PR；
+      # 合并 Release PR 后产出 GitHub Release 与 tag。
+      - uses: googleapis/release-please-action@v4
+        id: release
+
+  # release-please 用 GITHUB_TOKEN 创建的 Release 不会再触发
+  # `release: published` 事件（GitHub 限制），因此这里显式调用发布工作流。
+  release:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit
