@@ -2,8 +2,11 @@
 """生成应用 Logo：圆角方形渐变背景（电蓝→青色）+ 白色闪电 + 环绕循环箭头。
 
 输出：
-  assets/logo.png                     512x512 应用内使用
+  assets/logo.png                      512x512 应用内使用
   windows/runner/resources/app_icon.ico  Windows 图标
+  android/app/src/main/res/mipmap-*/ic_launcher.png  Android 启动图标
+  ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png  iOS 图标（满幅无透明）
+  macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png  macOS 图标
 """
 import math
 import os
@@ -76,9 +79,12 @@ def draw_arc_arrow(draw, cx, cy, r, start_deg, end_deg, width, color, arrow_len)
     draw.polygon([tip, p1, p2], fill=color)
 
 
-def render(size):
+def render(size, full_bleed=False):
     base = make_gradient(size, TOP_LEFT, BOTTOM_RIGHT)
-    mask = rounded_mask(size, int(size * 112 / 512))
+    if full_bleed:
+        mask = Image.new("L", (size, size), 255)
+    else:
+        mask = rounded_mask(size, int(size * 112 / 512))
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     img.paste(base, (0, 0), mask)
 
@@ -118,6 +124,38 @@ def main():
     ico_path = os.path.join(ROOT, "windows", "runner", "resources", "app_icon.ico")
     img.save(ico_path, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     print("saved:", ico_path)
+
+    # Android mipmap（圆角版）
+    android_res = os.path.join(ROOT, "android", "app", "src", "main", "res")
+    for dpi, px in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
+        d = os.path.join(android_res, f"mipmap-{dpi}")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "ic_launcher.png")
+        img.resize((px, px), Image.LANCZOS).save(p)
+        print("saved:", p)
+
+    # iOS AppIcon（满幅方形、无透明通道，系统自行裁圆角）
+    ios_dir = os.path.join(ROOT, "ios", "Runner", "Assets.xcassets", "AppIcon.appiconset")
+    full = render(S, full_bleed=True).convert("RGB")
+    ios_sizes = {
+        "Icon-App-20x20@1x.png": 20, "Icon-App-20x20@2x.png": 40, "Icon-App-20x20@3x.png": 60,
+        "Icon-App-29x29@1x.png": 29, "Icon-App-29x29@2x.png": 58, "Icon-App-29x29@3x.png": 87,
+        "Icon-App-40x40@1x.png": 40, "Icon-App-40x40@2x.png": 80, "Icon-App-40x40@3x.png": 120,
+        "Icon-App-60x60@2x.png": 120, "Icon-App-60x60@3x.png": 180,
+        "Icon-App-76x76@1x.png": 76, "Icon-App-76x76@2x.png": 152,
+        "Icon-App-83.5x83.5@2x.png": 167, "Icon-App-1024x1024@1x.png": 1024,
+    }
+    for name, px in ios_sizes.items():
+        p = os.path.join(ios_dir, name)
+        full.resize((px, px), Image.LANCZOS).save(p)
+        print("saved:", p)
+
+    # macOS AppIcon（圆角透明版）
+    macos_dir = os.path.join(ROOT, "macos", "Runner", "Assets.xcassets", "AppIcon.appiconset")
+    for px in (16, 32, 64, 128, 256, 512, 1024):
+        p = os.path.join(macos_dir, f"app_icon_{px}.png")
+        img.resize((px, px), Image.LANCZOS).save(p)
+        print("saved:", p)
 
 
 if __name__ == "__main__":
