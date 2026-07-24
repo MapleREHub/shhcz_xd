@@ -4,6 +4,7 @@ import '../app_services.dart';
 import '../core/utils.dart';
 import '../state/settings_controller.dart';
 import 'scan_page.dart';
+import 'seat_detail_page.dart';
 
 /// 座椅页：列表、添加（手动/扫码）、设为当前、删除。
 class SeatsPage extends StatelessWidget {
@@ -120,6 +121,12 @@ class SeatsPage extends StatelessWidget {
               for (final seat in store.seats)
                 Card(
                   child: ListTile(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            SeatDetailPage(services: services, seat: seat),
+                      ),
+                    ),
                     leading: Icon(
                       store.currentSeatId == seat.id
                           ? Icons.check_circle

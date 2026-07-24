@@ -61,28 +61,47 @@ class ChargeSession {
     required this.createAt,
     required this.expireTime,
     required this.charging,
+    required this.chargeTime,
     required this.chargeCount,
     required this.chargeDuration,
     required this.tenantName,
+    required this.deviceId,
     required this.deviceName,
     required this.location,
+    required this.port,
+    required this.isAdd,
   });
 
   final String id;
   final DateTime? createAt;
   final DateTime? expireTime;
   final bool charging;
+
+  /// 已充电分钟数。
+  final num chargeTime;
   final num chargeCount;
   final num chargeDuration;
   final String tenantName;
+  final String deviceId;
   final String deviceName;
   final String location;
+  final num port;
+
+  /// 是否为补充的会话（isAdd==1）。
+  final bool isAdd;
 
   /// 到期剩余分钟（可能为负，表示已过期）。
   int get remainingMinutes {
     final exp = expireTime;
     if (exp == null) return 0;
     return exp.difference(DateTime.now()).inMinutes;
+  }
+
+  /// 到期剩余秒数（可能为负，表示已过期）。
+  int get remainingSeconds {
+    final exp = expireTime;
+    if (exp == null) return 0;
+    return exp.difference(DateTime.now()).inSeconds;
   }
 
   static DateTime? _parseTime(dynamic v) {
@@ -100,12 +119,87 @@ class ChargeSession {
         createAt: _parseTime(json['createAt']),
         expireTime: _parseTime(json['expireTime']),
         charging: json['charging'] == true,
+        chargeTime: (json['chargeTime'] as num?) ?? 0,
         chargeCount: (json['chargeCount'] as num?) ?? 0,
         chargeDuration: (json['chargeDuration'] as num?) ?? 0,
         tenantName: '${json['tenantName'] ?? ''}',
+        deviceId: '${json['deviceId'] ?? ''}',
         deviceName: '${json['deviceName'] ?? ''}',
         location: '${json['location'] ?? ''}',
+        port: (json['port'] as num?) ?? 0,
+        isAdd: json['isAdd'] == 1 || json['isAdd'] == true,
       );
+}
+
+/// 账户/设备充电奖励信息（task-bonus-coins 返回）。
+class BonusCoinsInfo {
+  BonusCoinsInfo({
+    required this.dac,
+    required this.deviceId,
+    required this.tenantId,
+    required this.nickName,
+    required this.chargeUnit,
+    required this.chargeDayCount,
+    required this.chargeDayLeft,
+    required this.chargeWeekCount,
+    required this.chargeWeekLeft,
+    required this.chargeMonthCount,
+    required this.chargeMonthLeft,
+    required this.coins,
+    required this.finishTaskCount,
+  });
+
+  final String dac;
+  final String deviceId;
+  final String tenantId;
+  final String nickName;
+
+  /// 充电奖励单位（如“分钟”）。
+  final String chargeUnit;
+
+  /// 日/周/月已获得的充电奖励次数；-1 的 left 表示不限。
+  final num chargeDayCount;
+  final num chargeDayLeft;
+  final num chargeWeekCount;
+  final num chargeWeekLeft;
+  final num chargeMonthCount;
+  final num chargeMonthLeft;
+
+  /// 金币余额。
+  final num coins;
+
+  /// 已完成任务数。
+  final num finishTaskCount;
+
+  static String _leftText(num left) => left < 0 ? '不限' : '$left';
+
+  /// 「已用/剩余」展示文本，如 `25 / 不限`。
+  String get dayText => '$chargeDayCount / ${_leftText(chargeDayLeft)}';
+  String get weekText => '$chargeWeekCount / ${_leftText(chargeWeekLeft)}';
+  String get monthText => '$chargeMonthCount / ${_leftText(chargeMonthLeft)}';
+
+  factory BonusCoinsInfo.fromJson(Map<String, dynamic> json) {
+    final tokenInfo = json['tokenInfo'];
+    final bonus = json['bonus'];
+    final charge = bonus is Map ? bonus['CHARGE'] : null;
+    final chargeMap = charge is Map ? charge : const {};
+    final coins = json['coins'];
+    return BonusCoinsInfo(
+      dac: '${json['dac'] ?? ''}',
+      deviceId: '${json['deviceId'] ?? ''}',
+      tenantId: '${json['tenantId'] ?? ''}',
+      nickName: tokenInfo is Map ? '${tokenInfo['nickname'] ?? ''}' : '',
+      chargeUnit: '${chargeMap['bonusUnit'] ?? ''}',
+      chargeDayCount: (chargeMap['dayCount'] as num?) ?? 0,
+      chargeDayLeft: (chargeMap['dayLeft'] as num?) ?? 0,
+      chargeWeekCount: (chargeMap['weekCount'] as num?) ?? 0,
+      chargeWeekLeft: (chargeMap['weekLeft'] as num?) ?? 0,
+      chargeMonthCount: (chargeMap['monthCount'] as num?) ?? 0,
+      chargeMonthLeft: (chargeMap['monthLeft'] as num?) ?? 0,
+      coins: coins is Map ? (coins['coins'] as num?) ?? 0 : 0,
+      finishTaskCount: (json['finishTaskCount'] as num?) ?? 0,
+    );
+  }
 }
 
 /// 用户资料（vipuser 返回），同时用作 token 探活。

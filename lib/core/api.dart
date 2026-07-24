@@ -181,6 +181,24 @@ class XiangApi {
     return ChargeSession.fromJson(data);
   }
 
+  /// 账户/设备充电奖励信息（task-bonus-coins）。
+  Future<BonusCoinsInfo> taskBonusCoins(String token) async {
+    final uri = Uri.parse(
+        '${AppConstants.baseUrl}/v2/adv-task-manager/customer/task-bonus-coins');
+    http.Response res;
+    try {
+      res = await _client.get(uri, headers: _authHeaders(token)).timeout(_timeout);
+    } catch (e) {
+      throw ApiException(0, '$e');
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
+    final json = _decodeJson(res);
+    final data = json['data'] is Map<String, dynamic>
+        ? json['data'] as Map<String, dynamic>
+        : json;
+    return BonusCoinsInfo.fromJson(data);
+  }
+
   /// 用户资料 / token 探活。401/403 由调用方判定 token 过期。
   Future<VipUser> vipUser(String token) async {
     final uri = Uri.parse(
