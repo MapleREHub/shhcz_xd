@@ -4,9 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../app_services.dart';
 import '../core/api.dart';
+import '../core/layout.dart';
 import '../core/models.dart';
 import '../core/utils.dart';
-import '../widgets/empty_state.dart';
+import '../widgets/info_card.dart';
+import '../widgets/key_value.dart';
+import '../widgets/responsive_helpers.dart';
+import '../widgets/session_card.dart';
+import '../widgets/status_badge.dart';
 import 'token_page.dart';
 
 /// 状态页：token 状态、当前充电会话、当前任务、自动续电运行状态。
@@ -22,7 +27,6 @@ class StatusPage extends StatefulWidget {
 class _StatusPageState extends State<StatusPage> {
   Timer? _ticker;
   ChargeSession? _session;
-  bool _sessionLoaded = false;
   String? _sessionError;
   bool _refreshing = false;
 
@@ -58,7 +62,6 @@ class _StatusPageState extends State<StatusPage> {
     } else {
       _session = null;
     }
-    _sessionLoaded = true;
     _refreshing = false;
     if (mounted) setState(() {});
   }
@@ -69,6 +72,7 @@ class _StatusPageState extends State<StatusPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('状态'),
+        toolbarHeight: context.isWide ? 60 : null,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -79,22 +83,52 @@ class _StatusPageState extends State<StatusPage> {
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([s.tokenStore, s.engine]),
-          builder: (context, _) {
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                _tokenCard(context),
-                _sessionCard(context),
-                _taskCard(context),
-                _engineCard(context),
-              ],
-            );
-          },
+        child: ResponsivePageBody(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([s.tokenStore, s.engine]),
+            builder: (context, _) {
+              if (context.isWide) {
+                return _buildGrid(context);
+              }
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 32),
+                children: [
+                  _tokenCard(context),
+                  SessionCard(
+                    session: _session,
+                    error: _sessionError,
+                    loading: _refreshing,
+                  ),
+                  _taskCard(context),
+                  _engineCard(context),
+                ],
+              );
+            },
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildGrid(BuildContext context) {
+    return GridView.count(
+      crossAxisCount: 2,
+      childAspectRatio: 1.5,
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      padding: const EdgeInsets.all(16),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        _tokenCard(context),
+        SessionCard(
+          session: _session,
+          error: _sessionError,
+          loading: _refreshing,
+        ),
+        _taskCard(context),
+        _engineCard(context),
+      ],
     );
   }
 
@@ -102,220 +136,103 @@ class _StatusPageState extends State<StatusPage> {
     final s = widget.services;
     final token = s.tokenStore;
     final valid = token.isValid;
-    final color = valid ? Colors.green : Theme.of(context).colorScheme.error;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(valid ? Icons.verified_user : Icons.gpp_bad, color: color),
-                const SizedBox(width: 8),
-                Text('令牌状态',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const Spacer(),
-                if (!valid)
-                  FilledButton.tonal(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => TokenPage(services: s),
-                      ),
-                    ),
-                    child: const Text('去填写'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              !token.hasToken
-                  ? '未填写令牌'
-                  : valid
-                      ? '令牌有效'
-                      : '令牌已过期',
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
-            ),
-            if (token.hasToken) ...[
-              const SizedBox(height: 4),
-              Text(
-                '剩余时间：${formatRemaining(token.remainingSeconds)}',
-                style: const TextStyle(
-                  fontFeatures: [FontFeature.tabularFigures()],
+    return InfoCard(
+      icon: valid ? Icons.verified_user : Icons.gpp_bad,
+      title: '令牌状态',
+      trailing: !valid
+          ? FilledButton.tonal(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TokenPage(services: s),
                 ),
               ),
-              if (token.openId != null && token.openId!.isNotEmpty)
-                Text('openId：${token.openId}',
-                    style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sessionCard(BuildContext context) {
-    final s = widget.services;
-    final session = _session;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.charging_station),
-                const SizedBox(width: 8),
-                Text('当前充电会话',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const Spacer(),
-                if (_refreshing)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (!s.tokenStore.isValid)
-              const Text('令牌无效，无法查询')
-            else if (_sessionError != null)
-              Text('查询失败：$_sessionError',
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error))
-            else if (!_sessionLoaded)
-              const Text('加载中…')
-            else if (session == null)
-              const EmptyState(
-                icon: Icons.power_off,
-                title: '当前没有进行中的充电会话',
-                subtitle: '扫码开始充电后，这里会显示设备与到期时间',
-                compact: true,
-              )
-            else ...[
-              _kv('设备', session.deviceName.isEmpty ? '-' : session.deviceName),
-              _kv('位置', session.location.isEmpty ? '-' : session.location),
-              _kv('商户', session.tenantName.isEmpty ? '-' : session.tenantName),
-              _kv(
-                '到期时间',
-                session.expireTime == null
-                    ? '-'
-                    : formatDateTime(session.expireTime!),
+              child: const Text('去填写'),
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              StatusBadge(
+                variant:
+                    valid ? StatusBadgeVariant.success : StatusBadgeVariant.error,
+                label: !token.hasToken
+                    ? '未填写令牌'
+                    : valid
+                        ? '令牌有效'
+                        : '令牌已过期',
               ),
-              _kv('剩余', '${session.remainingMinutes} 分钟'),
-              _kv('充电次数', '${session.chargeCount}'),
-              _kv('充电时长', '${session.chargeDuration} 分钟'),
-              _kv('状态', session.charging ? '充电中' : '未充电'),
             ],
+          ),
+          if (token.hasToken) ...[
+            const SizedBox(height: 8),
+            KeyValue(
+              key: '剩余时间',
+              value: formatRemaining(token.remainingSeconds),
+              mono: true,
+            ),
+            if (token.openId != null && token.openId!.isNotEmpty)
+              KeyValue(key: 'openId', value: token.openId!),
           ],
-        ),
+        ],
       ),
     );
   }
 
   Widget _taskCard(BuildContext context) {
     final task = widget.services.engine.currentTask;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return InfoCard(
+      icon: Icons.task_alt,
+      title: '当前延时任务',
+      child: task == null
+          ? const Text('尚未拉取任务，请到续电页拉取或刷新本页')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.task_alt),
-                const SizedBox(width: 8),
-                Text('当前延时任务',
-                    style: Theme.of(context).textTheme.titleMedium),
+                KeyValue(key: 'taskId', value: task.taskId, mono: true),
+                KeyValue(key: '计划名', value: task.planName.isEmpty ? '-' : task.planName),
+                KeyValue(key: '奖励', value: '${task.bonusCount} ${task.bonusUnit}'),
+                KeyValue(key: '金币', value: '${task.coins}'),
+                KeyValue(key: '已完成', value: task.taskComplete ? '是' : '否'),
               ],
             ),
-            const SizedBox(height: 8),
-            if (task == null)
-              const Text('尚未拉取任务，请到续电页拉取或刷新本页')
-            else ...[
-              _kv('taskId', task.taskId),
-              _kv('计划名', task.planName.isEmpty ? '-' : task.planName),
-              _kv('奖励', '${task.bonusCount} ${task.bonusUnit}'),
-              _kv('金币', '${task.coins}'),
-              _kv('已完成', task.taskComplete ? '是' : '否'),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
   Widget _engineCard(BuildContext context) {
     final engine = widget.services.engine;
-    final running = engine.running;
-    final color = running ? Colors.green : Colors.grey;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.autorenew, color: color),
-                const SizedBox(width: 8),
-                Text('自动续电',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const Spacer(),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    running ? '运行中' : '已停止',
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (running) ...[
-              _kv('每次延长', '${engine.delayTime} 分钟'),
-              _kv('间隔', '${engine.intervalSeconds} 秒'),
-              _kv(
-                '进度',
-                engine.infinite
-                    ? '已完成 ${engine.completedCount} 次（无限循环）'
-                    : '${engine.completedCount} / ${engine.targetCount} 次',
-              ),
-            ] else
-              const Text('未在运行，可在续电页启动'),
-            if (engine.lastError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('最近错误：${engine.lastError}',
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error)),
-              ),
-          ],
-        ),
+    return InfoCard(
+      icon: Icons.autorenew,
+      title: '自动续电',
+      trailing: StatusBadge(
+        variant: engine.running
+            ? StatusBadgeVariant.running
+            : StatusBadgeVariant.stopped,
+        label: engine.running ? '运行中' : '已停止',
       ),
-    );
-  }
-
-  Widget _kv(String k, String v) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 76,
-            child: Text(k,
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ),
-          Expanded(child: Text(v)),
+          if (engine.running) ...[
+            KeyValue(key: '每次延长', value: '${engine.delayTime} 分钟'),
+            KeyValue(key: '间隔', value: '${engine.intervalSeconds} 秒'),
+            KeyValue(
+              key: '进度',
+              value: engine.infinite
+                  ? '已完成 ${engine.completedCount} 次（无限循环）'
+                  : '${engine.completedCount} / ${engine.targetCount} 次',
+            ),
+          ] else
+            const Text('未在运行，可在续电页启动'),
+          if (engine.lastError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '最近错误：${engine.lastError}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
         ],
       ),
     );
