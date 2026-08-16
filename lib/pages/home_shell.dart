@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../widgets/responsive_helpers.dart';
 import 'analysis_page.dart';
 import 'extend_page.dart';
 import 'seats_page.dart';
@@ -67,16 +68,25 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  /// 页面主体：IndexedStack 保活 + 切换时淡入。
+  /// 页面主体：IndexedStack 保活 + 切换时淡入 + 滑入。
   Widget _body(List<Widget> pages) {
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(_index),
-      tween: Tween(begin: 0.6, end: 1.0),
+    return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      builder: (context, value, child) =>
-          Opacity(opacity: value, child: child),
-      child: IndexedStack(index: _index, children: pages),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.02),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+          child: child,
+        ),
+      ),
+      child: IndexedStack(
+        key: ValueKey<int>(_index),
+        index: _index,
+        children: pages,
+      ),
     );
   }
 
@@ -112,13 +122,15 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: _body(pages)),
+                Expanded(
+                  child: ResponsivePageBody(child: _body(pages)),
+                ),
               ],
             ),
           );
         }
         return Scaffold(
-          body: _body(pages),
+          body: ResponsivePageBody(child: _body(pages)),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: (i) => setState(() => _index = i),
