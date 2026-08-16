@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/layout.dart';
 import '../core/utils.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/info_card.dart';
+import '../widgets/key_value.dart';
+import '../widgets/responsive_helpers.dart';
+import '../widgets/status_badge.dart';
 
 /// 续电页：选座椅、拉任务、单次延长、自动续电循环、实时日志。
 class ExtendPage extends StatefulWidget {
@@ -63,22 +68,45 @@ class _ExtendPageState extends State<ExtendPage> {
   Widget build(BuildContext context) {
     final s = widget.services;
     return Scaffold(
-      appBar: AppBar(title: const Text('续电')),
-      body: AnimatedBuilder(
-        animation:
-            Listenable.merge([s.engine, s.seatStore, s.logStore, s.settings]),
-        builder: (context, _) {
-          final engine = s.engine;
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              _seatCard(context),
-              _taskCard(context),
-              _autoCard(context, engine),
-              _logCard(context),
-            ],
-          );
-        },
+      appBar: AppBar(
+        title: const Text('续电'),
+        toolbarHeight: context.isWide ? 60 : null,
+      ),
+      body: ResponsivePageBody(
+        child: AnimatedBuilder(
+          animation:
+              Listenable.merge([s.engine, s.seatStore, s.logStore, s.settings]),
+          builder: (context, _) {
+            final engine = s.engine;
+            if (context.isWide) {
+              return TwoColumn(
+                left: ListView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: [
+                    _seatCard(context),
+                    _taskCard(context, engine),
+                  ],
+                ),
+                right: ListView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: [
+                    _autoCard(context, engine),
+                    _logCard(context),
+                  ],
+                ),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 32),
+              children: [
+                _seatCard(context),
+                _taskCard(context, engine),
+                _autoCard(context, engine),
+                _logCard(context),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -87,243 +115,230 @@ class _ExtendPageState extends State<ExtendPage> {
     final s = widget.services;
     final seats = s.seatStore.seats;
     final current = s.seatStore.current;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('当前座椅', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: current?.id,
-              decoration: const InputDecoration(labelText: '选择座椅'),
-              items: [
-                for (final seat in seats)
-                  DropdownMenuItem(value: seat.id, child: Text(seat.name)),
-              ],
-              onChanged: (id) {
-                if (id != null) s.seatStore.setCurrent(id);
-              },
-            ),
-            if (current != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  current.dac,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
+    return InfoCard(
+      icon: Icons.event_seat,
+      title: '当前座椅',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: current?.id,
+            decoration: const InputDecoration(labelText: '选择座椅'),
+            items: [
+              for (final seat in seats)
+                DropdownMenuItem(value: seat.id, child: Text(seat.name)),
+            ],
+            onChanged: (id) {
+              if (id != null) s.seatStore.setCurrent(id);
+            },
+          ),
+          if (current != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                current.dac,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _taskCard(BuildContext context) {
+  Widget _taskCard(BuildContext context, dynamic engine) {
     final s = widget.services;
-    final engine = s.engine;
     final task = engine.currentTask;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('延时任务', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (task != null)
-              Text('taskId: ${task.taskId} · ${task.planName} · '
-                  '${task.bonusCount}${task.bonusUnit}')
-            else
-              const Text('尚未拉取任务'),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : () => _run(engine.pullTask),
-                  icon: _busy ? _busySpinner : const Icon(Icons.download),
-                  label: const Text('拉取任务'),
-                ),
-                SizedBox(
-                  width: 140,
-                  child: TextField(
-                    controller: _delayCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'delayTime（分钟）',
-                      isDense: true,
-                    ),
+    return InfoCard(
+      icon: Icons.task_alt,
+      title: '延时任务',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (task != null)
+            Text('taskId: ${task.taskId} · ${task.planName} · '
+                '${task.bonusCount}${task.bonusUnit}')
+          else
+            const Text('尚未拉取任务'),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : () => _run(engine.pullTask),
+                icon: _busy ? _busySpinner : const Icon(Icons.download),
+                label: const Text('拉取任务'),
+              ),
+              SizedBox(
+                width: 140,
+                child: TextField(
+                  controller: _delayCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'delayTime（分钟）',
+                    isDense: true,
                   ),
                 ),
-                FilledButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() => engine.extendOnce(
-                          delayMinutes:
-                              _readInt(_delayCtrl, s.settings.defaultDelayTime))),
-                  icon: _busy ? _busySpinner : const Icon(Icons.add_alarm),
-                  label: const Text('延长一次'),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              FilledButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _run(() => engine.extendOnce(
+                        delayMinutes:
+                            _readInt(_delayCtrl, s.settings.defaultDelayTime))),
+                icon: _busy ? _busySpinner : const Icon(Icons.add_alarm),
+                label: const Text('延长一次'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _autoCard(BuildContext context, dynamic engine) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('自动续电', style: Theme.of(context).textTheme.titleMedium),
+    return InfoCard(
+      icon: Icons.autorenew,
+      title: '自动续电',
+      trailing: engine.running
+          ? StatusBadge(variant: StatusBadgeVariant.running, label: '运行中')
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 120,
+                child: TextField(
+                  controller: _countCtrl,
+                  keyboardType: TextInputType.number,
+                  enabled: !_infinite,
+                  decoration: const InputDecoration(
+                    labelText: '次数',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 140,
+                child: TextField(
+                  controller: _intervalCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '间隔（秒）',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Switch(
+                    value: _infinite,
+                    onChanged: (v) => setState(() => _infinite = v),
+                  ),
+                  const Text('无限循环'),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: engine.running || _busy
+                    ? null
+                    : () => _run(() => engine.start(
+                          delayMinutes: _readInt(
+                              _delayCtrl, widget.services.settings.defaultDelayTime),
+                          intervalSecs: _readInt(_intervalCtrl,
+                              widget.services.settings.defaultInterval),
+                          count: _readInt(_countCtrl,
+                              widget.services.settings.defaultCount),
+                          infiniteLoop: _infinite,
+                        )),
+                icon: _busy ? _busySpinner : const Icon(Icons.play_arrow),
+                label: const Text('开始'),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: engine.running ? () => engine.stop() : null,
+                icon: const Icon(Icons.stop),
+                label: const Text('停止'),
+              ),
+            ],
+          ),
+          if (engine.running) ...[
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 120,
-                  child: TextField(
-                    controller: _countCtrl,
-                    keyboardType: TextInputType.number,
-                    enabled: !_infinite,
-                    decoration: const InputDecoration(
-                      labelText: '次数',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 140,
-                  child: TextField(
-                    controller: _intervalCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '间隔（秒）',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Switch(
-                      value: _infinite,
-                      onChanged: (v) => setState(() => _infinite = v),
-                    ),
-                    const Text('无限循环'),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                FilledButton.icon(
-                  onPressed: engine.running || _busy
-                      ? null
-                      : () => _run(() => engine.start(
-                            delayMinutes: _readInt(
-                                _delayCtrl,
-                                widget.services.settings.defaultDelayTime),
-                            intervalSecs: _readInt(_intervalCtrl,
-                                widget.services.settings.defaultInterval),
-                            count: _readInt(
-                                _countCtrl, widget.services.settings.defaultCount),
-                            infiniteLoop: _infinite,
-                          )),
-                  icon: _busy ? _busySpinner : const Icon(Icons.play_arrow),
-                  label: const Text('开始'),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: engine.running ? () => engine.stop() : null,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('停止'),
-                ),
-                const Spacer(),
-                if (engine.running)
-                  Text(
-                    engine.infinite
-                        ? '已完成 ${engine.completedCount} 次'
-                        : '${engine.completedCount}/${engine.targetCount} 次',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-              ],
+            KeyValue(
+              key: '进度',
+              value: engine.infinite
+                  ? '已完成 ${engine.completedCount} 次（无限循环）'
+                  : '${engine.completedCount} / ${engine.targetCount} 次',
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 
   Widget _logCard(BuildContext context) {
     final logs = widget.services.logStore.entries;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('运行日志', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (logs.isEmpty)
-              const EmptyState(
-                icon: Icons.terminal,
-                title: '暂无日志',
-                subtitle: '拉取任务或延长后，每次调用结果会实时显示在这里',
-                compact: true,
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 360),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: logs.length,
-                  itemBuilder: (context, i) {
-                    final e = logs[i];
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            e.success
-                                ? Icons.check_circle
-                                : Icons.cancel,
-                            size: 16,
-                            color: e.success ? Colors.green : Colors.red,
+    final shown = logs.length > 6 ? logs.sublist(0, 6) : logs;
+    return InfoCard(
+      icon: Icons.terminal,
+      title: '运行日志',
+      child: shown.isEmpty
+          ? const EmptyState(
+              icon: Icons.terminal,
+              title: '暂无日志',
+              subtitle: '拉取任务或延长后，每次调用结果会实时显示在这里',
+              compact: true,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final e in shown)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        StatusBadge(
+                          variant: e.success
+                              ? StatusBadgeVariant.success
+                              : StatusBadgeVariant.error,
+                          label: e.success ? '成功' : '失败',
+                        ),
+                        const SizedBox(width: 8),
+                        Text(formatTime(e.time),
+                            style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '[${e.action}] ${e.detail}',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          const SizedBox(width: 6),
-                          Text(formatTime(e.time),
-                              style:
-                                  Theme.of(context).textTheme.bodySmall),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '[${e.action}] ${e.detail}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (logs.length > 6)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '仅展示最近 6 条，共 ${logs.length} 条',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }
