@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app_services.dart';
+import '../core/layout.dart';
 import '../core/utils.dart';
 import '../state/settings_controller.dart';
+import '../widgets/info_card.dart';
 import 'scan_page.dart';
 import 'seat_detail_page.dart';
 
@@ -90,80 +92,95 @@ class SeatsPage extends StatelessWidget {
               tooltip: '扫码添加',
               onPressed: () => _scanAndAdd(context),
             ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: '手动添加',
-            onPressed: () => _addSeatDialog(context),
-          ),
+          if (context.isWide && !isMobile)
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('手动添加'),
+              onPressed: () => _addSeatDialog(context),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: '手动添加',
+              onPressed: () => _addSeatDialog(context),
+            ),
         ],
       ),
       body: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              if (!isMobile)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Icon(Icons.info_outline),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text('桌面端不支持扫码，请手动粘贴二维码链接，会自动解析出座椅 dac。'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              for (final seat in store.seats)
-                Card(
-                  child: ListTile(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            SeatDetailPage(services: services, seat: seat),
+          final cards = <Widget>[
+            if (!isMobile)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text('桌面端不支持扫码，请手动粘贴二维码链接，会自动解析出座椅 dac。'),
                       ),
-                    ),
-                    leading: Icon(
-                      store.currentSeatId == seat.id
-                          ? Icons.check_circle
-                          : Icons.event_seat_outlined,
-                      color: store.currentSeatId == seat.id
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    title: Text(seat.name),
-                    subtitle: Text(
-                      seat.dac,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (store.currentSeatId != seat.id)
-                          TextButton(
-                            onPressed: () => store.setCurrent(seat.id),
-                            child: const Text('设为当前'),
-                          ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: store.currentSeatId == seat.id
-                              ? '当前座椅不可删除'
-                              : '删除',
-                          onPressed:
-                              store.currentSeatId == seat.id || store.seats.length <= 1
-                                  ? null
-                                  : () => store.removeSeat(seat.id),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-            ],
+              ),
+            for (final seat in store.seats)
+              InfoCard(
+                icon: store.currentSeatId == seat.id
+                    ? Icons.check_circle
+                    : Icons.event_seat_outlined,
+                title: seat.name,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (store.currentSeatId != seat.id)
+                      TextButton(
+                        onPressed: () => store.setCurrent(seat.id),
+                        child: const Text('设为当前'),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: store.currentSeatId == seat.id
+                          ? '当前座椅不可删除'
+                          : '删除',
+                      onPressed:
+                          store.currentSeatId == seat.id ||
+                                  store.seats.length <= 1
+                              ? null
+                              : () => store.removeSeat(seat.id),
+                    ),
+                  ],
+                ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          SeatDetailPage(services: services, seat: seat),
+                    ),
+                  ),
+                  child: Text(
+                    seat.dac,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+          ];
+          if (context.isWide) {
+            return GridView.count(
+              crossAxisCount: 2,
+              childAspectRatio: 3.2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              padding: const EdgeInsets.all(16),
+              children: cards,
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 32),
+            children: cards,
           );
         },
       ),
